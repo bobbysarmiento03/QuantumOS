@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>QuantumOS HTML5</title>
+    <style>
+        :root {
+            --bg-glass: rgba(25, 25, 25, 0.75);
+            --blur: blur(25px);
+            --border: 1px solid rgba(255, 255, 255, 0.12);
+            --text: #ffffff;
+            --text-muted: #aaaaaa;
+            --accent: #0078d4;
+            --win-card: rgba(40, 40, 40, 0.6);
+            --radius-lg: 12px;
+            --radius-md: 8px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #000; color: var(--text); }
+        
+        /* SYSTEM LIFE-CYCLE SCREENS */
+        .system-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 999999;
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+        .screen-hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(1.03);
+        }
+        #boot-screen {
+            background-color: #000000;
+        }
+        .boot-logo {
+            width: 70px;
+            height: 70px;
+            margin-bottom: 60px;
+        }
+        .boot-spinner {
+            width: 32px;
+            height: 32px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top: 3px solid var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        #lock-screen {
+            background: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.4)), 
+                        url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1920') center/cover no-repeat;
+            cursor: pointer;
+        }
+        .lock-time { font-size: 5rem; font-weight: 600; text-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+        .lock-date { font-size: 1.3rem; font-weight: 300; opacity: 0.9; margin-bottom: 40px; text-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+        .lock-hint { background: rgba(0,0,0,0.4); padding: 10px 20px; border-radius: 20px; border: var(--border); backdrop-filter: var(--blur); font-size: 13px; }
+
+        /* ENVIRONMENT SHELL */
+        #os-shell {
+            width: 100vw; height: 100vh; position: relative; display: block;
+        }
+
+        #desktop {
+            width: 100%; height: 100%;
+            background: url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1920') center/cover no-repeat;
+            position: relative; 
+            padding: 20px;
+            padding-bottom: 100px; 
+            display: grid; 
+            grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+            grid-auto-rows: min-content;
+            gap: 20px; 
+            overflow-y: auto; 
+        }
+        #desktop::-webkit-scrollbar { display: none; }
+
+        .icon {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            width: 100%; min-height: 90px; cursor: pointer; border-radius: var(--radius-md); transition: background 0.15s;
+            text-align: center; padding: 8px;
+        }
+        .icon:hover { background: rgba(255, 255, 255, 0.1); }
+        .icon-svg-wrap { width: 32px; height: 32px; margin-bottom: 8px; display: flex; align-items: center; justify-content: center; }
+        .icon-svg-wrap svg { width: 100%; height: 100%; }
+        .icon-txt { font-size: 11px; text-shadow: 1px 1px 3px rgba(0,0,0,0.8); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+
+        /* WINDOW ARCHITECTURE */
+        .window {
+            position: absolute; min-width: 320px; min-height: 240px;
+            background: var(--bg-glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+            border: var(--border); border-radius: var(--radius-lg); box-shadow: 0 24px 50px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column; overflow: hidden; z-index: 10;
+        }
+        .window-header {
+            background: rgba(0, 0, 0, 0.25); padding: 12px 16px; display: flex; justify-content: space-between;
+            align-items: center; cursor: move; font-weight: 400; font-size: 12px; border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        .header-title-flex { display: flex; align-items: center; gap: 8px; }
+        .header-title-flex svg { width: 14px; height: 14px; }
+        .window-controls { display: flex; gap: 8px; align-items: center; }
+        .win-btn { width: 12px; height: 12px; border-radius: 50%; border: none; cursor: pointer; position: relative; }
+        .w-close { background: #ff5f56; } .w-max { background: #ffbd2e; }
+        .window-body { flex: 1; padding: 16px; overflow: auto; position: relative; font-size: 13px; }
+
+        /* WINDOWS 11 CORE TASKBAR */
+        #taskbar {
+            position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+            height: 48px; width: auto; min-width: 300px; background: rgba(20, 20, 20, 0.8); backdrop-filter: var(--blur);
+            border: var(--border); border-radius: var(--radius-lg); display: flex; align-items: center;
+            justify-content: center; padding: 0 12px; gap: 4px; z-index: 99999; box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+        }
+        .dock-item { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-md); cursor: pointer; transition: background 0.2s, transform 0.1s; }
+        .dock-item:hover { background: rgba(255, 255, 255, 0.08); }
+        .dock-item:active { transform: scale(0.9); }
+        .dock-item svg { width: 22px; height: 22px; }
+        .dock-sep { width: 1px; height: 24px; background: rgba(255,255,255,0.15); margin: 0 4px; }
+        
+        .tb-tray { display: flex; align-items: center; gap: 12px; padding-left: 8px; font-size: 11px; font-weight: 400; color: #fff; }
+
+        /* WINDOWS 11 START MENU */
+        #start-menu {
+            position: absolute; bottom: 68px; left: 50%; transform: translateX(-50%) translateY(20px);
+            width: 520px; height: 600px; background: rgba(25, 25, 25, 0.92); backdrop-filter: var(--blur);
+            border: var(--border); border-radius: var(--radius-lg); z-index: 99998; box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+            display: flex; flex-direction: column; padding: 32px; opacity: 0; pointer-events: none;
+            transition: opacity 0.25s cubic-bezier(0.1, 0.9, 0.2, 1), transform 0.25s cubic-bezier(0.1, 0.9, 0.2, 1);
+        }
+        #start-menu.menu-visible { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+        .start-search { background: rgba(0,0,0,0.2); width: 100%; border: var(--border); padding: 10px; border-radius: 6px; color: #fff; margin-bottom: 24px; outline: none; font-size: 12px; }
+        .start-section-lbl { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 14px; }
+        .start-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; overflow-y: auto; flex: 1; }
+        .start-app-card { display: flex; flex-direction: column; align-items: center; text-align: center; cursor: pointer; padding: 10px 4px; border-radius: var(--radius-md); }
+        .start-app-card:hover { background: rgba(255,255,255,0.06); }
+        .start-app-card .sm-svg { width: 24px; height: 24px; margin-bottom: 6px; }
+        .start-app-card span { font-size: 11px; line-height: 1.2; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        @media (max-width: 768px) {
+            .window { width: 100% !important; height: calc(100% - 75px) !important; top: 0 !important; left: 0 !important; border-radius: 0; }
+            #taskbar { width: 95%; justify-content: space-between; padding: 0 16px; }
+            #start-menu { width: 100%; height: 80%; bottom: 64px; border-radius: 12px 12px 0 0; }
+            #desktop { grid-template-columns: repeat(auto-fill, minmax(75px, 1fr)); padding: 12px; gap: 12px; }
+        }
+
+        /* METEOROLOGY ENGINE COMPONENTS */
+        .meteo-container { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+        .meteo-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px; }
+        .meteo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .meteo-card { background: var(--win-card); border: 1px solid rgba(255,255,255,0.06); border-radius: var(--radius-md); padding: 12px; }
+        .meteo-card-lbl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+        .meteo-card-val { font-size: 20px; font-weight: 600; margin-top: 4px; color: #fff; }
+        .meteo-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; text-align: left; }
+        .meteo-table th { padding: 6px; color: var(--text-muted); border-bottom: 1px solid rgba(255,255,255,0.1); font-weight: 500; }
+        .meteo-table td { padding: 6px; border-bottom: 1px solid rgba(255,255,255,0.03); }
+
+        /* STANDARD REUSABLE PARAMETERS */
+        input, select, button, textarea { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 6px 10px; border-radius: 6px; outline: none; font-size: 12px; }
+        button:active { background: var(--accent); }
+        textarea { width: 100%; height: 100%; resize: none; background: transparent; border: none; color: #fff; }
+        iframe { width: 100%; height: 100%; border: none; background: #fff; border-radius: 6px; }
+        canvas { display: block; background: #08080c; margin: 0 auto; border-radius: 6px; max-width: 100%; }
+        .grid-3x3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; height: 80%; }
+    </style>
+</head>
+<body>
+
+<div id="boot-screen" class="system-screen">
+    <svg class="boot-logo" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M0 0H46V46H0V0Z" fill="#0078d4"/>
+        <path d="M54 0H100V46H54V0Z" fill="#0078d4"/>
+        <path d="M0 54H46V100H0V54Z" fill="#0078d4"/>
+        <path d="M54 54H100V100H54V54Z" fill="#0078d4"/>
+    </svg>
+    <div class="boot-spinner"></div>
+</div>
+
+<div id="lock-screen" class="system-screen screen-hidden" onclick="unlockEnvironment()">
+    <div class="lock-time" id="lockTime">00:00</div>
+    <div class="lock-date" id="lockDate">System Initializing</div>
+    <div class="lock-hint">Click inside matrix window space to verify log-on</div>
+</div>
+
+<div id="os-shell">
+    <div id="desktop"></div>
+
+    <div id="start-menu">
+        <input type="text" class="start-search" placeholder="Type here to search system configurations..." readonly>
+        <div class="start-section-lbl">Pinned Applications</div>
+        <div class="start-grid" id="startGrid"></div>
+    </div>
+
+    <div id="taskbar">
+        <div class="dock-item" onclick="toggleStartMenu()" id="startBtn">
+            <svg viewBox="0 0 24 24" fill="#0078d4"><path d="M2 2h9v9H2V2zm11 0h9v9h-9V2zM2 13h9v9H2v-9zm11 0h9v9h-9v-9z"/></svg>
+        </div>
+        <div class="dock-sep"></div>
+        <div class="dock-item" onclick="openApp('weather')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/></svg>
+        </div>
+        <div class="dock-item" onclick="openApp('terminal')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        </div>
+        <div class="dock-item" onclick="openApp('browser')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/></svg>
+        </div>
+        <div class="dock-item" onclick="openApp('settings')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </div>
+        <div class="dock-sep"></div>
+        <div class="tb-tray">
+            <span id="taskbarTime">00:00</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    let zIdx = 100;
+
+    // HIGH FIDELITY EMBEDDED PACKAGED VECTOR SVG REPOSITORY - STRICT NO EMOJI POLICIES
+    const SVGRegistry = {
+        terminal: `<svg viewBox="0 0 24 24" fill="none" stroke="#4cc9f0" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+        browser: `<svg viewBox="0 0 24 24" fill="none" stroke="#4895ef" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
+        paint: `<svg viewBox="0 0 24 24" fill="none" stroke="#f72585" stroke-width="2"><path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 14.7255 3.09032 17.1962 4.85857 19C5.03444 19.1786 5.12238 19.2679 5.1476 19.3834C5.16966 19.4844 5.13284 19.5878 5.05315 19.6521C4.96205 19.7257 4.83616 19.7222 4.58437 19.7152C3.59765 19.6879 3.05 20.05 3.05 20.75C3.05 21.5 4.05 22 5.5 22H12Z"/></svg>`,
+        snake: `<svg viewBox="0 0 24 24" fill="none" stroke="#4f5d2f" stroke-width="2"><path d="M5.5 4.5H18.5V10.5H5.5V15.5H18.5V19.5H10.5"/></svg>`,
+        pong: `<svg viewBox="0 0 24 24" fill="none" stroke="#7209b7" stroke-width="2"><line x1="3" y1="6" x2="3" y2="14"/><line x1="21" y1="10" x2="21" y2="18"/><circle cx="12" cy="11" r="1"/></svg>`,
+        synth: `<svg viewBox="0 0 24 24" fill="none" stroke="#f1c40f" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="4" x2="6" y2="20"/><line x1="10" y1="4" x2="10" y2="20"/><line x1="14" y1="4" x2="14" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/></svg>`,
+        notes: `<svg viewBox="0 0 24 24" fill="none" stroke="#e67e22" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+        calc: `<svg viewBox="0 0 24 24" fill="none" stroke="#1abc9c" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="16" y2="18"/></svg>`,
+        tictactoe: `<svg viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2"><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`,
+        clock: `<svg viewBox="0 0 24 24" fill="none" stroke="#9b59b6" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+        matrix: `<svg viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2"><line x1="4" y1="2" x2="4" y2="22"/><line x1="12" y1="5" x2="12" y2="19"/><line x1="20" y1="2" x2="20" y2="22"/></svg>`,
+        todo: `<svg viewBox="0 0 24 24" fill="none" stroke="#34495e" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+        sysinfo: `<svg viewBox="0 0 24 24" fill="none" stroke="#3498db" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>`,
+        colorpicker: `<svg viewBox="0 0 24 24" fill="none" stroke="#e84393" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7z"/></svg>`,
+        passgen: `<svg viewBox="0 0 24 24" fill="none" stroke="#fdcb6e" stroke-width="2"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M11.5 11.5L22 1v4h3v3h-3v3h-4"/></svg>`,
+        battery: `<svg viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2"><rect x="2" y="7" width="16" height="10" rx="2" ry="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg>`,
+        flashlight: `<svg viewBox="0 0 24 24" fill="none" stroke="#dfe6e9" stroke-width="2"><path d="M18 22H6V10l2-3V2h8v5l2 3v12z"/></svg>`,
+        soundboard: `<svg viewBox="0 0 24 24" fill="none" stroke="#ff7675" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`,
+        texteditor: `<svg viewBox="0 0 24 24" fill="none" stroke="#a29bfe" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>`,
+        countdown: `<svg viewBox="0 0 24 24" fill="none" stroke="#d63031" stroke-width="2"><path d="M5 2h14M5 22h14M19 2l-7 7-7-7M5 22l7-7 7 7"/></svg>`,
+        mirror: `<svg viewBox="0 0 24 24" fill="none" stroke="#00cec9" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
+        settings: `<svg viewBox="0 0 24 24" fill="none" stroke="#6c5ce7" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+        fileman: `<svg viewBox="0 0 24 24" fill="none" stroke="#fab1a0" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+        weather: `<svg viewBox="0 0 24 24" fill="none" stroke="#0078d4" stroke-width="2"><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/><circle cx="12" cy="12" r="4"/></svg>`,
+        maps: `<svg viewBox="0 0 24 24" fill="none" stroke="#0984e3" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>`,
+        contacts: `<svg viewBox="0 0 24 24" fill="none" stroke="#e84393" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+        mail: `<svg viewBox="0 0 24 24" fill="none" stroke="#00b894" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`,
+        calendar: `<svg viewBox="0 0 24 24" fill="none" stroke="#ff7675" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+        appstore: `<svg viewBox="0 0 24 24" fill="none" stroke="#6c5ce7" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`,
+        tetris: `<svg viewBox="0 0 24 24" fill="none" stroke="#fd79a8" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>`,
+        flappy: `<svg viewBox="0 0 24 24" fill="none" stroke="#e17055" stroke-width="2"><path d="M22 12s-4-7-10-7-10 7-10 7 4 7 10 7 10-7 10-7z"/><circle cx="12" cy="12" r="3"/></svg>`,
+        hexed: `<svg viewBox="0 0 24 24" fill="none" stroke="#2d3436" stroke-width="2"><polyline points="16 16 12 12 8 16"/><polyline points="12 12 12 21"/></svg>`
+    };
+
+    const AppRegistry = {
+        terminal: { title: "Secure Terminal", run: appTerminal },
+        browser: { title: "HTML5 Sandbox Browser", run: (b) => b.innerHTML = `<iframe src="https://www.wikipedia.org"></iframe>` },
+        paint: { title: "Canvas Paint Studio", run: appPaint },
+        snake: { title: "Retro Snake 2D", run: appSnake },
+        pong: { title: "Canvas Pong Classic", run: appPong },
+        synth: { title: "WebAudio Synthesizer", run: appSynth },
+        notes: { title: "Local Storage Notes", run: (b) => {
+            const t = document.createElement('textarea'); t.value = localStorage.getItem('os_notes')||'';
+            t.oninput = () => localStorage.setItem('os_notes', t.value); b.appendChild(t);
+        }},
+        calc: { title: "Calculator Pro", run: appCalc },
+        tictactoe: { title: "Tic-Tac-Toe Engine", run: appTTT },
+        clock: { title: "System Clock & Timer", run: (b) => { setInterval(() => b.innerHTML = `<div style="font-size:32px; text-align:center; margin-top:20%; font-family:monospace;">${new Date().toLocaleTimeString()}</div>`, 100); } },
+        matrix: { title: "Digital Rain Canvas", run: appMatrix },
+        todo: { title: "Task Manager Matrix", run: appTodo },
+        sysinfo: { title: "Device Telemetry", run: (b) => b.innerHTML = `<h3>Hardware Metrics</h3><br><p>User Agent: ${navigator.userAgent}</p><p>Cores: ${navigator.hardwareConcurrency || 'N/A'}</p><p>Language: ${navigator.language}</p>` },
+        colorpicker: { title: "HEX Color Picker", run: (b) => { b.innerHTML = `<input type="color" style="width:100%; height:80%;">`; } },
+        passgen: { title: "Key Generator", run: appPassGen },
+        battery: { title: "Battery Monitor", run: appBattery },
+        flashlight: { title: "Screen Flashlight", run: (b) => { b.innerHTML = `<button style="width:100%; height:100%; background:#fff;" onclick="this.style.background = this.style.background==='rgb(255, 255, 255)'?'#222':'#fff'"></button>`; } },
+        soundboard: { title: "FX Soundboard", run: appSoundboard },
+        texteditor: { title: "Code/Text Workspace", run: (b) => { b.innerHTML = `<textarea placeholder="Write plain script or documentation..."></textarea>`; } },
+        countdown: { title: "Micro Countdown", run: appCountdown },
+        mirror: { title: "Front Camera Feed", run: appMirror },
+        settings: { title: "Control Panel Engine", run: appSettings },
+        fileman: { title: "Virtual FS Manager", run: appFileMan },
+        weather: { title: "Advanced Meteorology", run: appWeather },
+        maps: { title: "Cartography Vector", run: appMaps },
+        contacts: { title: "Identity Vault", run: appContacts },
+        mail: { title: "Sandbox Protocol Mail", run: appMail },
+        calendar: { title: "Temporal Matrix", run: appCalendar },
+        appstore: { title: "Extension Matrix", run: appStore },
+        tetris: { title: "Block Fall Sandbox", run: appTetris },
+        flappy: { title: "Gravity Physics Demo", run: appFlappy },
+        hexed: { title: "Buffer Inspector", run: appHexEd }
+    };
+
+    window.onload = () => {
+        // Run Boot sequence layout timer
+        setTimeout(() => {
+            document.getElementById('boot-screen').classList.add('screen-hidden');
+            document.getElementById('lock-screen').classList.remove('screen-hidden');
+        }, 2500);
+
+        initClockInterface();
+        setInterval(initClockInterface, 1000);
+        initDesktop();
+        initStartMenu();
+        if(localStorage.getItem('os_wall_url')) { document.getElementById('desktop').style.backgroundImage = `url('${localStorage.getItem('os_wall_url')}')`; }
+    };
+
+    function initClockInterface() {
+        const d = new Date();
+        let h = d.getHours(); let m = d.getMinutes();
+        m = m < 10 ? '0'+m : m; h = h < 10 ? '0'+h : h;
+        const timeStr = `${h}:${m}`;
+        
+        document.getElementById('lockTime').textContent = timeStr;
+        document.getElementById('taskbarTime').textContent = timeStr;
+        document.getElementById('lockDate').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    }
+
+    function unlockEnvironment() {
+        document.getElementById('lock-screen').classList.add('screen-hidden');
+    }
+
+    function toggleStartMenu() {
+        document.getElementById('start-menu').classList.toggle('menu-visible');
+    }
+
+    // Dynamic compilation of system views 
+    function initDesktop() {
+        const d = document.getElementById('desktop');
+        Object.keys(AppRegistry).forEach(k => {
+            const a = AppRegistry[k];
+            const svgIcon = SVGRegistry[k] || '';
+            const i = document.createElement('div'); i.className = 'icon'; i.onclick = () => openApp(k);
+            i.innerHTML = `<div class="icon-svg-wrap">${svgIcon}</div><div class="icon-txt">${a.title}</div>`;
+            d.appendChild(i);
+        });
+    }
+
+    function initStartMenu() {
+        const grid = document.getElementById('startGrid');
+        Object.keys(AppRegistry).forEach(k => {
+            const a = AppRegistry[k];
+            const svgIcon = SVGRegistry[k] || '';
+            const item = document.createElement('div');
+            item.className = 'start-app-card';
+            item.onclick = () => { openApp(k); toggleStartMenu(); };
+            item.innerHTML = `<div class="sm-svg">${svgIcon}</div><span>${a.title}</span>`;
+            grid.appendChild(item);
+        });
+    }
+
+    function openApp(k) {
+        if (!AppRegistry[k]) return;
+        // Suppress start menu if opened from inside launcher overlay
+        document.getElementById('start-menu').classList.remove('menu-visible');
+
+        const w = document.createElement('div'); w.className = 'window';
+        w.style.left = `${Math.random() * 60 + 30}px`; w.style.top = `${Math.random() * 100 + 40}px`;
+        w.style.width = '440px'; w.style.height = '360px'; w.style.zIndex = ++zIdx;
+        
+        const currentSvg = SVGRegistry[k] || '';
+        w.innerHTML = `
+            <div class="window-header">
+                <div class="header-title-flex">${currentSvg} <span>${AppRegistry[k].title}</span></div>
+                <div class="window-controls">
+                    <button class="win-btn w-max" onclick="maximizeWin(this.closest('.window'))"></button>
+                    <button class="win-btn w-close" onclick="this.closest('.window').remove()"></button>
+                </div>
+            </div>
+            <div class="window-body"></div>
+        `;
+        document.getElementById('os-shell').appendChild(w);
+        bindDrag(w);
+        AppRegistry[k].run(w.querySelector('.window-body'));
+    }
+
+    function maximizeWin(w) {
+        if(w.style.width==='100%') { w.style.width='440px'; w.style.height='360px'; } 
+        else { w.style.width='100%'; w.style.height='calc(100% - 60px)'; w.style.top='0'; w.style.left='0'; }
+    }
+
+    function bindDrag(w) {
+        const h = w.querySelector('.window-header');
+        let x=0, y=0, nx=0, ny=0;
+        const move = (e) => {
+            let cx = e.clientX || e.touches[0].clientX; let cy = e.clientY || e.touches[0].clientY;
+            nx = x - cx; ny = y - cy; x = cx; y = cy;
+            w.style.top = `${w.offsetTop - ny}px`; w.style.left = `${w.offsetLeft - nx}px`;
+        };
+        const stop = () => { document.onmousemove = document.ontouchmove = document.onmouseup = document.ontouchend = null; };
+        const start = (e) => {
+            x = e.clientX || e.touches[0].clientX; y = e.clientY || e.touches[0].clientY;
+            w.style.zIndex = ++zIdx; document.onmousemove = document.ontouchmove = move;
+            document.onmouseup = document.ontouchend = stop;
+        };
+        h.onmousedown = h.ontouchstart = start;
+    }
+
+    // --- APPLICATION RUNTIME PACKAGES ---
+
+    function appTerminal(b) {
+        b.innerHTML = `<div style="font-family:monospace; color:#0f0; background:#000; height:100%; display:flex; flex-direction:column; padding:4px;">
+            <div id="t-out" style="flex:1; overflow:auto; white-space:pre-wrap;">QuantumOS Core Subshell\nExecute 'help' for diagnostics.\n\n$ </div>
+            <input id="t-in" style="background:transparent; border:none; color:#0f0; font-family:monospace; width:100%;">
+        </div>`;
+        const input = b.querySelector('#t-in'); const out = b.querySelector('#t-out');
+        input.onkeydown = (e) => {
+            if(e.key === 'Enter') {
+                let cmd = input.value.trim().toLowerCase(); let r = `\nUnknown token: ${cmd}`;
+                if(cmd === 'help') r = `\nCommands: ls, clear, neofetch, wipe`;
+                else if(cmd === 'clear') { out.innerHTML = '$ '; input.value = ''; return; }
+                else if(cmd === 'neofetch') r = `\nShell Environment: Window Mode\nPipeline Interface: Canvas/SVG Mixed Context\nCore Framework Status: Validated`;
+                else if(cmd === 'ls') r = `\n/bin\n/dev/sensors\n/var/localstorage\n/usr/standalone/weather`;
+                else if(cmd === 'wipe') { localStorage.clear(); r = `\nGlobal application runtime configuration logs cleared.`; }
+                out.innerHTML += input.value + r + `\n\n$ `; input.value = ''; out.scrollTop = out.scrollHeight;
+            }
+        };
+    }
+
+    function appPaint(b) {
+        b.innerHTML = `<canvas width="380" height="230"></canvas><br><input type="color" id="p-col" value="#ff5f56" style="width:100%; padding:2px;">`;
+        const canvas = b.querySelector('canvas'); const ctx = canvas.getContext('2d');
+        const col = b.querySelector('#p-col'); let drawing = false;
+        const getPos = (e) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX || e.touches[0].clientX) - r.left, y: (e.clientY || e.touches[0].clientY) - r.top }; };
+        const start = (e) => { drawing = true; ctx.beginPath(); const p = getPos(e); ctx.moveTo(p.x, p.y); };
+        const draw = (e) => { if(!drawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.strokeStyle = col.value; ctx.lineWidth = 4; ctx.stroke(); };
+        canvas.onmousedown = canvas.ontouchstart = start; canvas.onmousemove = canvas.ontouchmove = draw;
+        canvas.onmouseup = canvas.onmouseleave = canvas.ontouchend = () => drawing = false;
+    }
+
+    function appSnake(b) {
+        b.innerHTML = `<canvas width="300" height="200"></canvas><div style="display:flex; justify-content:center; gap:8px; margin-top:5px;"><button onclick="window.snDir=0">Up</button><button onclick="window.snDir=2">Down</button><button onclick="window.snDir=3">Left</button><button onclick="window.snDir=1">Right</button></div>`;
+        const canvas = b.querySelector('canvas'); const ctx = canvas.getContext('2d');
+        let snake = [{x:10, y:10}], food = {x:5, y:5}, dx = 1, dy = 0; window.snDir = 1;
+        function step() {
+            if(!document.body.contains(canvas)) return;
+            if(window.snDir===0) { dx=0; dy=-1; } else if(window.snDir===1) { dx=1; dy=0; } else if(window.snDir===2) { dx=0; dy=1; } else if(window.snDir===3) { dx=-1; dy=0; }
+            let head = {x: snake[0].x + dx, y: snake[0].y + dy}; snake.unshift(head);
+            if(head.x === food.x && head.y === food.y) { food = {x: Math.floor(Math.random()*19), y: Math.floor(Math.random()*12)}; } else { snake.pop(); }
+            if(head.x<0||head.x>=20||head.y<0||head.y>=14) { snake = [{x:10, y:10}]; window.snDir=1; }
+            ctx.clearRect(0,0,300,200); ctx.fillStyle='#2ecc71'; snake.forEach(s=>ctx.fillRect(s.x*15, s.y*15, 14, 14));
+            ctx.fillStyle='#e74c3c'; ctx.fillRect(food.x*15, food.y*15, 14, 14); setTimeout(step, 160);
+        }
+        step();
+    }
+
+    function appPong(b) {
+        b.innerHTML = `<canvas width="380" height="220"></canvas>`;
+        const canvas = b.querySelector('canvas'); const ctx = canvas.getContext('2d');
+        let ball = {x:190, y:110, vx:3, vy:2}, p1=80, p2=80;
+        canvas.onmousemove = (e) => { p1 = e.clientY - canvas.getBoundingClientRect().top - 30; };
+        canvas.ontouchmove = (e) => { p1 = e.touches[0].clientY - canvas.getBoundingClientRect().top - 30; };
+        function game() {
+            if(!document.body.contains(canvas)) return;
+            ball.x += ball.vx; ball.y += ball.vy;
+            if(ball.y<=0 || ball.y>=220) ball.vy *= -1;
+            if(ball.y > p2+20) p2 += 2; else p2 -= 2; 
+            if(ball.x<=15 && ball.y>=p1 && ball.y<=p1+60) ball.vx *= -1;
+            if(ball.x>=365 && ball.y>=p2 && ball.y<=p2+60) ball.vx *= -1;
+            if(ball.x<0 || ball.x>380) { ball.x=190; ball.y=110; ball.vx *= -1; }
+            ctx.clearRect(0,0,380,220); ctx.fillStyle='#fff';
+            ctx.fillRect(5, p1, 10, 60); ctx.fillRect(365, p2, 10, 60);
+            ctx.fillRect(ball.x, ball.y, 8, 8); requestAnimationFrame(game);
+        }
+        game();
+    }
+
+    function appSynth(b) {
+        const f = [261.6, 293.7, 329.6, 349.2, 392.0, 440.0, 493.9, 523.3];
+        let audioCtx = null;
+        f.forEach((freq, idx) => {
+            const btn = document.createElement('button'); btn.innerText = `FREQ ${idx+1}`;
+            btn.style.cssText = "width:42px; height:120px; margin:3px; background:#fff; color:#000; font-weight:bold; font-size:10px;";
+            btn.onclick = () => {
+                if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                let osc = audioCtx.createOscillator(); let g = audioCtx.createGain();
+                osc.type = 'triangle'; osc.frequency.value = freq;
+                g.gain.setValueAtTime(0.3, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.connect(g); g.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+            };
+            b.appendChild(btn);
+        });
+    }
+
+    function appCalc(b) {
+        b.innerHTML = `<input id="c-disp" style="width:100%; font-size:18px; text-align:right; margin-bottom:8px; padding:8px;" readonly><div class="grid-3x3"></div>`;
+        const disp = b.querySelector('#c-disp'); const grid = b.querySelector('.grid-3x3');
+        ['1','2','3','4','5','6','7','8','9','0','+','-','*','/','C','='].forEach(txt => {
+            const btn = document.createElement('button'); btn.innerText = txt;
+            btn.onclick = () => {
+                if(txt==='C') disp.value = '';
+                else if(txt==='=') { try { disp.value = eval(disp.value); } catch { disp.value = 'ERR'; } }
+                else disp.value += txt;
+            };
+            grid.appendChild(btn);
+        });
+    }
+
+    function appTTT(b) {
+        b.innerHTML = `<div class="grid-3x3" style="height:90%;"></div>`;
+        const g = b.querySelector('.grid-3x3'); let turn = 'X';
+        for(let i=0; i<9; i++) {
+            const cell = document.createElement('button'); cell.style.fontSize = '20px';
+            cell.onclick = () => { if(!cell.innerText) { cell.innerText = turn; turn = turn==='X'?'O':'X'; } };
+            g.appendChild(cell);
+        }
+    }
+
+    function appMatrix(b) {
+        b.innerHTML = `<canvas width="380" height="260"></canvas>`;
+        const canvas = b.querySelector('canvas'); const ctx = canvas.getContext('2d');
+        const cols = Array(20).fill(0);
+        function draw() {
+            if(!document.body.contains(canvas)) return;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)'; ctx.fillRect(0, 0, 380, 260);
+            ctx.fillStyle = '#0f0'; ctx.font = '10px monospace';
+            cols.forEach((y, x) => {
+                const txt = String.fromCharCode(33 + Math.random() * 93);
+                ctx.fillText(txt, x * 20, y);
+                cols[x] = y > 260 || Math.random() > 0.95 ? 0 : y + 12;
+            });
+            setTimeout(draw, 50);
+        }
+        draw();
+    }
+
+    function appTodo(b) {
+        b.innerHTML = `<div style="display:flex; gap:4px;"><input id="td-in" style="flex:1;"><button id="td-add">Insert</button></div><ul id="td-list" style="margin-top:12px; list-style:none;"></ul>`;
+        const input = b.querySelector('#td-in'); const list = b.querySelector('#td-list');
+        b.querySelector('#td-add').onclick = () => {
+            if(!input.value) return; const li = document.createElement('li');
+            li.style.cssText = "padding:6px; background:rgba(255,255,255,0.05); margin-bottom:4px; border-radius:4px; display:flex; justify-content:between;";
+            li.innerHTML = `<span style="flex:1;">${input.value}</span><button style="padding:2px 6px; background:#ff5f56; border:none;">Clear</button>`;
+            li.querySelector('button').onclick = () => li.remove();
+            list.appendChild(li); input.value = '';
+        };
+    }
+
+    function appPassGen(b) {
+        b.innerHTML = `<button id="g-btn" style="width:100%; padding:10px;">Generate Security Node Token Key</button><p id="g-out" style="margin-top:20px; font-family:monospace; text-align:center; font-size:14px; color:var(--accent); font-weight:bold;"></p>`;
+        b.querySelector('#g-btn').onclick = () => { b.querySelector('#g-out').innerText = Math.random().toString(36).substring(2, 9).toUpperCase() + "-" + Math.random().toString(36).substring(2, 9).toUpperCase(); };
+    }
+
+    function appBattery(b) {
+        b.innerHTML = `<div style="text-align:center; margin-top:15%;"><h2>Battery Hardware Interlock</h2><br><p style="font-size:24px; color:#2ecc71;">98%</p><p style="color:var(--text-muted); font-size:12px; margin-top:6px;">Status: Stationary AC Power Connection Active</p></div>`;
+    }
+
+    function appSoundboard(b) {
+        b.innerHTML = `<div class="grid-3x3" style="height:90%;"></div>`;
+        const grid = b.querySelector('.grid-3x3'); const tones = [150, 300, 450, 600, 710, 880, 1000, 1250, 1400];
+        tones.forEach((t, i) => {
+            const btn = document.createElement('button'); btn.innerText = `SIG-${i+1}`;
+            btn.onclick = () => {
+                let ctx = new (window.AudioContext || window.webkitAudioContext)();
+                let o = ctx.createOscillator(); let g = ctx.createGain();
+                o.type = 'sine'; o.frequency.value = t;
+                g.gain.setValueAtTime(0.15, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2);
+                o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.2);
+            };
+            grid.appendChild(btn);
+        });
+    }
+
+    function appCountdown(b) {
+        b.innerHTML = `<input type="number" id="cd-i" value="5" style="width:70px;"> <button id="cd-b">Arm Sequence</button><div id="cd-o" style="font-size:36px; text-align:center; margin-top:15%; font-family:monospace;">5</div>`;
+        const inp = b.querySelector('#cd-i'); const btn = b.querySelector('#cd-b'); const out = b.querySelector('#cd-o');
+        btn.onclick = () => {
+            let val = parseInt(inp.value);
+            let timer = setInterval(() => {
+                val--; out.innerText = val;
+                if(val <= 0) { clearInterval(timer); out.innerText = "TERMINAL ALARM"; }
+            }, 1000);
+        };
+    }
+
+    function appMirror(b) {
+        b.innerHTML = `<video id="m-vid" autoplay playsinline style="width:100%; height:85%; background:#111; border-radius:6px;"></video>`;
+        const vid = b.querySelector('#m-vid');
+        if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } }).then(str => { vid.srcObject = str; }).catch(()=> { b.innerHTML="Video processing block pipeline verification failed."; });
+        } else { b.innerHTML = "Web API Media constraints unavailable."; }
+    }
+
+    function appSettings(b) {
+        b.innerHTML = `
+            <label style="font-size:11px; display:block; margin-bottom:6px; color:var(--text-muted);">System Wallpaper Matrix Mapping Target URL:</label>
+            <input id="s-wall" style="width:100%; margin-bottom:12px;" value="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1920">
+            <button id="s-save" style="width:100%; background:var(--accent); font-weight:600;">Commit Parameter Registries</button>
+        `;
+        const wall = b.querySelector('#s-wall');
+        b.querySelector('#s-save').onclick = () => {
+            document.getElementById('desktop').style.backgroundImage = `url('${wall.value}')`;
+            localStorage.setItem('os_wall_url', wall.value);
+        };
+        if(localStorage.getItem('os_wall_url')) { wall.value = localStorage.getItem('os_wall_url'); }
+    }
+
+    function appFileMan(b) {
+        b.innerHTML = `
+            <div style="display:flex; gap:4px; margin-bottom:6px;">
+                <input id="fm-name" placeholder="filename.log" style="flex:1;">
+                <button id="fm-write">Execute Write</button>
+            </div>
+            <textarea id="fm-body" style="height:70px; background:rgba(0,0,0,0.3); padding:6px; border:1px solid rgba(255,255,255,0.1); border-radius:6px; margin-bottom:8px;" placeholder="Input binary buffer representation string..."></textarea>
+            <div id="fm-fs" style="max-height:110px; overflow:auto; font-family:monospace; font-size:11px;"></div>
+        `;
+        const name = b.querySelector('#fm-name'); const body = b.querySelector('#fm-body'); const fs = b.querySelector('#fm-fs');
+        const updateFS = () => {
+            fs.innerHTML = '';
+            Object.keys(localStorage).filter(k => k.startsWith('q_fs_')).forEach(k => {
+                const fn = k.replace('q_fs_', '');
+                const row = document.createElement('div'); row.style.cssText = "display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.05);";
+                row.innerHTML = `<span style="cursor:pointer; color:var(--accent)">LOG // ${fn}</span><span style="cursor:pointer; color:#ff5f56;">[PURGE]</span>`;
+                row.querySelector('span').onclick = () => { name.value = fn; body.value = localStorage.getItem(k); };
+                row.querySelectorAll('span')[1].onclick = () => { localStorage.removeItem(k); updateFS(); };
+                fs.appendChild(row);
+            });
+        };
+        b.querySelector('#fm-write').onclick = () => { if(name.value) { localStorage.setItem('q_fs_'+name.value, body.value); name.value=''; body.value=''; updateFS(); } };
+        updateFS();
+    }
+
+    // ADVANCED METEOROLOGY STATISTICAL RADAR MATRIX
+    function appWeather(b) {
+        b.innerHTML = `
+            <div class="meteo-container">
+                <div class="meteo-header">
+                    <div>
+                        <div style="font-weight:600; font-size:14px;">Atmospheric Metrics Telemetry</div>
+                        <div style="font-size:11px; color:var(--text-muted);" id="station-lbl">Core Cluster: Grid-Alpha-05s</div>
+                    </div>
+                    <select id="w-sel" style="background:#1e1e1e; font-size:11px; width:140px;">
+                        <option value="manila">Grid-Alpha-05s (Manila)</option>
+                        <option value="tokyo">Grid-Beta-22 (Tokyo)</option>
+                        <option value="reykjavik">Substation-7 (Reykjavik)</option>
+                    </select>
+                </div>
+                <div class="meteo-grid" id="meteoGrid"></div>
+                <div style="font-size:11px; font-weight:600; color:var(--text-muted); margin-top:4px;">Tropospheric History Logs</div>
+                <div style="overflow:auto; flex:1; background:rgba(0,0,0,0.2); border-radius:6px; border:1px solid rgba(255,255,255,0.05);">
+                    <table class="meteo-table">
+                        <thead>
+                            <tr><th>Timestamp</th><th>Sensor ID</th><th>Solar Flux</th><th>Albedo Rate</th></tr>
+                        </thead>
+                        <tbody id="meteoLogs"></tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+        const sel = b.querySelector('#w-sel');
+        const grid = b.querySelector('#meteoGrid');
+        const logs = b.querySelector('#meteoLogs');
+        const lbl = b.querySelector('#station-lbl');
+
+        const metData = {
+            manila: {
+                label: "Core Cluster: Grid-Alpha-05s",
+                metrics: [["Ambient Temp", "28.4 °C"], ["Relative Humidity", "64.2%"], ["Barometric Pres.", "1013.25 hPa"], ["Wind Velocity Vector", "14.8 km/h WSW"]],
+                rows: [["19:42", "Node-A05s", "12.4 W/m²", "0.31"], ["19:30", "Node-A05s", "12.9 W/m²", "0.31"], ["19:15", "Node-B22", "13.5 W/m²", "0.32"]]
+            },
+            tokyo: {
+                label: "Auxiliary Matrix: Grid-Beta-22",
+                metrics: [["Ambient Temp", "19.1 °C"], ["Relative Humidity", "42.8%"], ["Barometric Pres.", "1009.80 hPa"], ["Wind Velocity Vector", "22.1 km/h NNE"]],
+                rows: [["19:44", "Node-B22", "4.1 W/m²", "0.29"], ["19:20", "Node-B22", "4.6 W/m²", "0.29"], ["19:00", "Node-A05s", "5.2 W/m²", "0.30"]]
+            },
+            reykjavik: {
+                label: "Substation Array: Node-7-Arctic",
+                metrics: [["Ambient Temp", "2.5 °C"], ["Relative Humidity", "88.1%"], ["Barometric Pres.", "992.15 hPa"], ["Wind Velocity Vector", "41.5 km/h SE"]],
+                rows: [["19:39", "Sub-07", "0.0 W/m²", "0.74"], ["19:12", "Sub-07", "0.1 W/m²", "0.75"], ["18:45", "Node-B22", "0.4 W/m²", "0.68"]]
+            }
+        };
+
+        const renderWeather = () => {
+            const d = metData[sel.value];
+            lbl.textContent = d.label;
+            grid.innerHTML = '';
+            d.metrics.forEach(m => {
+                grid.innerHTML += `<div class="meteo-card"><div class="meteo-card-lbl">${m[0]}</div><div class="meteo-card-val">${m[1]}</div></div>`;
+            });
+            logs.innerHTML = '';
+            d.rows.forEach(r => {
+                logs.innerHTML += `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`;
+            });
+        };
+
+        sel.onchange = renderWeather;
+        renderWeather();
+    }
+
+    function appMaps(b) {
+        b.innerHTML = `<canvas width="380" height="210" style="background:#04040c;"></canvas><div style="text-align:center; font-family:monospace; font-size:10px; color:#3a86ff; margin-top:4px;">RADAR SCANNER MATRIX: MONITORING ACTIVE</div>`;
+        const canvas = b.querySelector('canvas'); const ctx = canvas.getContext('2d');
+        let r = 0;
+        function drawMap() {
+            if(!document.body.contains(canvas)) return;
+            ctx.fillStyle = 'rgba(4, 4, 12, 0.12)'; ctx.fillRect(0, 0, 380, 210);
+            ctx.strokeStyle = 'rgba(0, 120, 212, 0.3)'; ctx.lineWidth = 1;
+            for(let i=0; i<380; i+=25) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,210); ctx.stroke(); }
+            for(let j=0; j<210; j+=25) { ctx.beginPath(); ctx.moveTo(0,j); ctx.lineTo(380,j); ctx.stroke(); }
+            ctx.strokeStyle = '#0078d4'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(190, 105, r, 0, Math.PI * 2); ctx.stroke();
+            r = r > 110 ? 0 : r + 1.5;
+            ctx.fillStyle = '#2ecc71'; ctx.fillRect(120, 70, 4, 4); ctx.fillRect(260, 140, 4, 4);
+            requestAnimationFrame(drawMap);
+        }
+        drawMap();
+    }
+
+    function appContacts(b) {
+        b.innerHTML = `
+            <div style="display:flex; gap:4px; margin-bottom:8px;"><input id="co-n" placeholder="Identity Label" style="flex:1;"><input id="co-p" placeholder="Node Vector" style="width:110px;"><button id="co-a">+</button></div>
+            <div id="co-l" style="max-height:160px; overflow:auto; display:flex; flex-direction:column; gap:4px;"></div>
+        `;
+        const n = b.querySelector('#co-n'); const p = b.querySelector('#co-p'); const l = b.querySelector('#co-l');
+        const load = () => {
+            l.innerHTML = '';
+            const data = JSON.parse(localStorage.getItem('os_contacts') || '[]');
+            data.forEach((c, idx) => {
+                const item = document.createElement('div'); item.style.cssText = "display:flex; justify-content:space-between; padding:6px; background:rgba(255,255,255,0.05); border-radius:6px; font-size:12px; align-items:center;";
+                item.innerHTML = `<span><b>${c.name}</b> (${c.phone})</span><button style="color:#ff5f56; background:transparent; border:none; padding:2px 6px;">Delete</button>`;
+                item.querySelector('button').onclick = () => { data.splice(idx, 1); localStorage.setItem('os_contacts', JSON.stringify(data)); load(); };
+                l.appendChild(item);
+            });
+        };
+        b.querySelector('#co-a').onclick = () => { if(n.value && p.value) { const d = JSON.parse(localStorage.getItem('os_contacts')||'[]'); d.push({name:n.value, phone:p.value}); localStorage.setItem('os_contacts', JSON.stringify(d)); n.value=''; p.value=''; load(); } };
+        load();
+    }
+
+    function appMail(b) {
+        b.innerHTML = `
+            <div style="border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:6px; margin-bottom:8px; font-weight:600; font-size:11px; color:var(--accent);">SANDBOX MAIL PROTOCOL TERMINAL</div>
+            <div style="background:rgba(255,255,255,0.05); padding:8px; border-radius:6px; margin-bottom:6px; font-size:11px;">
+                <div style="display:flex; justify-content:space-between; font-weight:600;"><span>System Administrator</span><small>Just Now</small></div>
+                <p style="opacity:0.7; margin-top:3px;">System configuration frame allocations verified. Framework parameters optimal.</p>
+            </div>
+            <div style="background:rgba(255,255,255,0.05); padding:8px; border-radius:6px; font-size:11px;">
+                <div style="display:flex; justify-content:space-between; font-weight:600;"><span>Network Core</span><small>2hr ago</small></div>
+                <p style="opacity:0.7; margin-top:3px;">Security validation handshake triggered on remote data repository boundary.</p>
+            </div>
+        `;
+    }
+
+    function appCalendar(b) {
+        const d = new Date();
+        let html = `<div style="text-align:center; font-weight:bold; margin-bottom:8px; font-size:14px; color:var(--accent);">${d.toLocaleString('default', { month: 'long' })} ${d.getFullYear()}</div>`;
+        html += `<div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; text-align:center; font-size:10px; font-weight:600; opacity:0.5;"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div>`;
+        html += `<div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; margin-top:6px; text-align:center; font-size:11px;">`;
+        const startDay = new Date(d.getFullYear(), d.getMonth(), 1).getDay();
+        const totalDays = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        for(let i=0; i<startDay; i++) { html += `<div></div>`; }
+        for(let day=1; day<=totalDays; day++) {
+            const isToday = day === d.getDate() ? "background:var(--accent); border-radius:4px; font-weight:bold;" : "";
+            html += `<div style="${isToday} padding:2px 0;">${day}</div>`;
+        }
+        html += `</div>`; b.innerHTML = html;
+    }
+
+    function appStore(b) {
+        b.innerHTML = `
+            <p style="font-size:11px; margin-bottom:10px; color:var(--text-muted);">Select Theme Interface System Color Accent Profile:</p>
+            <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px;">
+                <button onclick="document.documentElement.style.setProperty('--accent', '#0078d4')" style="background:#0078d4; font-weight:600;">Windows Blue</button>
+                <button onclick="document.documentElement.style.setProperty('--accent', '#00b894')" style="background:#00b894; font-weight:600;">Teal Matrix</button>
+                <button onclick="document.documentElement.style.setProperty('--accent', '#d63031')" style="background:#d63031; font-weight:600;">Crimson Wire</button>
+                <button onclick="document.documentElement.style.setProperty('--accent', '#fdcb6e')" style="background:#fdcb6e; color:#000; font-weight:600;">Solar Vector</button>
+            </div>
+        `;
+    }
+
+    function appTetris(b) {
+        b.innerHTML = `<canvas width="180" height="220" style="background:#09090c; border:1px solid rgba(255,255,255,0.08);"></canvas><div style="display:flex; justify-content:center; gap:10px; margin-top:6px;"><button id="t-l">Move L</button><button id="t-r">Move R</button></div>`;
+        const canvas = b.querySelector('canvas'); const ctx = canvas.getContext('2d');
+        let board = Array(14).fill().map(() => Array(10).fill(0));
+        let piece = { x: 4, y: 0, matrix: [[1,1],[1,1]] };
+        b.querySelector('#t-l').onclick = () => { piece.x = Math.max(0, piece.x - 1); };
+        b.querySelector('#t-r').onclick = () => { piece.x = Math.min(8, piece.x + 1); };
+        function updateTetris() {
+            if(!document.body.contains(canvas)) return;
+            piece.y++;
+            if(piece.y > 12) {
+                piece.matrix.forEach((row, dy) => row.forEach((val, dx) => { if(val) board[piece.y - 1 + dy][piece.x + dx] = 1; }));
+                piece.y = 0; piece.x = 4;
+            }
+            board = board.filter(row => !row.every(cell => cell === 1));
+            while(board.length < 14) board.unshift(Array(10).fill(0));
+            
+            ctx.clearRect(0,0,180,220); ctx.fillStyle = 'var(--accent)';
+            board.forEach((row, y) => row.forEach((val, x) => { if(val) ctx.fillRect(x*18, y*15, 17, 14); }));
+            piece.matrix.forEach((row, dy) => row.forEach((val, dx) => { if(val) ctx.fillRect((piece.x+dx)*18, (piece.y+dy)*15, 17, 14); }));
+            setTimeout(updateTetris, 450);
+        }
+        updateTetris();
+    }
+
+    function appFlappy(b) {
+        b.innerHTML = `<canvas width="320" height="210" style="background:#1e272e;"></canvas><div style="text-align:center; margin-top:5px;"><button id="f-j" style="width:100%;">APPLY THRUST VECTOR</button></div>`;
+        const canvas = b.querySelector('canvas'); const ctx = canvas.getContext('2d');
+        let bird = { y: 100, v: 0 }, pipes = [{ x: 320, top: 50, bottom: 130 }];
+        b.querySelector('#f-j').onclick = () => { bird.v = -4.2; };
+        function runFlappy() {
+            if(!document.body.contains(canvas)) return;
+            bird.v += 0.22; bird.y += bird.v;
+            ctx.clearRect(0, 0, 320, 210); ctx.fillStyle = '#f1c40f'; ctx.fillRect(40, bird.y, 14, 14);
+            ctx.fillStyle = '#27ae60';
+            pipes.forEach(p => {
+                p.x -= 2;
+                ctx.fillRect(p.x, 0, 28, p.top);
+                ctx.fillRect(p.x, p.bottom, 28, 210 - p.bottom);
+                if(p.x < -28) { p.x = 320; p.top = Math.random() * 70 + 20; p.bottom = p.top + 90; }
+                if((p.x < 54 && p.x > 12) && (bird.y < p.top || bird.y > p.bottom - 14)) { bird.y = 100; bird.v = 0; p.x = 320; }
+            });
+            if(bird.y > 200 || bird.y < 0) { bird.y = 100; bird.v = 0; }
+            requestAnimationFrame(runFlappy);
+        }
+        runFlappy();
+    }
+
+    function appHexEd(b) {
+        b.innerHTML = `
+            <input id="hx-in" placeholder="Type alphanumeric string payload to convert..." style="width:100%; margin-bottom:8px;">
+            <div id="hx-out" style="height:150px; overflow:auto; background:rgba(0,0,0,0.5); padding:10px; border-radius:6px; font-family:monospace; font-size:11px; color:var(--accent); white-space:pre-wrap; border:1px solid rgba(255,255,255,0.06);"></div>
+        `;
+        const inp = b.querySelector('#hx-in'); const out = b.querySelector('#hx-out');
+        inp.oninput = () => {
+            let res = '';
+            for(let i=0; i<inp.value.length; i++) {
+                let hex = inp.value.charCodeAt(i).toString(16).toUpperCase();
+                res += (hex.length < 2 ? '0' + hex : hex) + ' ';
+                if((i + 1) % 8 === 0) res += '\n';
+            }
+            out.innerText = res || '00 00 00 00 00 00 00 00';
+        };
+        inp.oninput();
+    }
+</script>
+</body>
+</html>
